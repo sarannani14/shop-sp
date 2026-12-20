@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Shop Medicine SP</title>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 14px; background: #f4f6f8; margin: 0; }
+    h2 { text-align: center; color: #1a202c; margin: 8px 0 12px; font-size: 20px; }
+    input {
+      width: 100%; padding: 14px; font-size: 18px; border: 2px solid #2b6cb0;
+      border-radius: 10px; box-sizing: border-box; outline: none; margin-bottom: 10px;
+      position: sticky; top: 10px; background: white; z-index: 10;
+    }
+    #status { text-align: center; color: #4a5568; font-size: 14px; margin-bottom: 10px; }
+    .card {
+      background: white; padding: 12px 15px; border-radius: 10px;
+      margin-bottom: 8px; display: flex; justify-content: space-between;
+      align-items: center; box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    }
+    .name { font-size: 16px; font-weight: bold; color: #2d3748; }
+    .sub { font-size: 13px; color: #718096; margin-top: 2px; }
+    .price { font-size: 19px; font-weight: bold; color: #2f855a; white-space: nowrap; margin-left: 10px; }
+  </style>
+</head>
+<body>
+
+  <h2>Medicine SP Checker</h2>
+  <input type="text" id="search" placeholder="Type 3+ letters (e.g. Dolo, Pan)..." oninput="filterMeds()" autofocus>
+  <div id="status">Loading medicines...</div>
+  <div id="results"></div>
+
+  <script>
+    const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vS-CxretVXwsI9HGnQhkqfDeCA1CjN81JstSFgYVYHavlQ6UhoHKaW_jzH-rZJcS6XRH0tDAKJwfBD2/pub?output=csv";
+    let medicines = [];
+
+    function escapeHTML(str) {
+      return String(str).replace(/[&<>"']/g, ch => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[ch]));
+    }
+
+    function parseCSVRow(row) {
+      const cols = [];
+      let current = "", inQuotes = false;
+      for (let i = 0; i < row.length; i++) {
+        const ch = row[i];
+        if (ch === '"') {
+          if (inQuotes && row[i + 1] === '"') { current += '"'; i++; }
+          else inQuotes = !inQuotes;
+        } else if (ch === "," && !inQuotes) {
+          cols.push(current.trim());
+          current = "";
+        } else {
+          current += ch;
+        }
+      }
+      cols.push(current.trim());
+      return cols;
+    }
+
+    async function loadMedicines() {
+      try {
+        const sep = SHEET_CSV_URL.includes("?") ? "&" : "?";
+        const res = await fetch(`${SHEET_CSV_URL}${sep}_=${Date.now()}`);
+        const text = await res.text();
+        const rows = text.split(/\r?\n/).slice(1);
+
+        medicines = rows
+          .map(parseCSVRow)
+          .filter(c => c[0])
+          .map(c => ({
+            name: c[0],
+            pack: c[1] || "",
+            sp: c[2] ? (c[2].startsWith("₹") ? c[2] : "₹" + c[2]) : "-"
+          }));
+
+        document.getElementById("status").textContent = `Ready! ${medicines.length} medicines loaded.`;
+        displayMeds(medicines.slice(0, 30));
+      } catch (e) {
+        document.getElementById("status").textContent = "Error loading sheet. Check that the CSV link is published and public.";
+      }
+    }
+
+    function displayMeds(list) {
+      const container = document.getElementById("results");
+      if (!list.length) {
+        container.innerHTML = `<div id="status">No matching tablet found.</div>`;
+        return;
+      }
+      container.innerHTML = list.slice(0, 50).map(m => `
+        <div class="card">
+          <div>
+            <div class="name">${escapeHTML(m.name)}</div>
+            <div class="sub">${escapeHTML(m.pack)}</div>
+          </div>
+          <div class="price">${escapeHTML(m.sp)}</div>
+        </div>
+      `).join("");
+    }
+
+    function filterMeds() {
+      const q = document.getElementById("search").value.toLowerCase().trim();
+      if (!q) return displayMeds(medicines.slice(0, 30));
+      displayMeds(medicines.filter(m => m.name.toLowerCase().includes(q)));
+    }
+
+    loadMedicines();
+  </script>
+</body>
+</html>
