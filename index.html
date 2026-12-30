@@ -3,36 +3,93 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Shop Medicine SP</title>
+  <title>Shop Medicine SP & Billing</title>
   <style>
-    body { font-family: Arial, sans-serif; padding: 14px; background: #f4f6f8; margin: 0; }
-    h2 { text-align: center; color: #1a202c; margin: 8px 0 12px; font-size: 20px; }
-    input {
-      width: 100%; padding: 14px; font-size: 18px; border: 2px solid #2b6cb0;
-      border-radius: 10px; box-sizing: border-box; outline: none; margin-bottom: 10px;
-      position: sticky; top: 10px; background: white; z-index: 10;
+    body { font-family: Arial, sans-serif; padding: 12px; background: #f4f6f8; margin: 0; padding-bottom: 110px; }
+    h2 { text-align: center; color: #1a202c; margin: 6px 0 10px; font-size: 19px; }
+    input[type="text"] {
+      width: 100%; padding: 13px; font-size: 17px; border: 2px solid #2b6cb0;
+      border-radius: 10px; box-sizing: border-box; outline: none; margin-bottom: 8px;
+      position: sticky; top: 8px; background: white; z-index: 10;
     }
-    #status { text-align: center; color: #4a5568; font-size: 14px; margin-bottom: 10px; }
+    #status { text-align: center; color: #4a5568; font-size: 13px; margin-bottom: 8px; }
     .card {
-      background: white; padding: 12px 15px; border-radius: 10px;
-      margin-bottom: 8px; display: flex; justify-content: space-between;
-      align-items: center; box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+      background: white; padding: 12px; border-radius: 10px;
+      margin-bottom: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08);
     }
-    .name { font-size: 16px; font-weight: bold; color: #2d3748; }
+    .top-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .name { font-size: 16px; font-weight: bold; color: #1a202c; }
     .sub { font-size: 13px; color: #718096; margin-top: 2px; }
-    .price { font-size: 19px; font-weight: bold; color: #2f855a; white-space: nowrap; margin-left: 10px; }
+    .loc {
+      display: inline-block; margin-top: 5px; font-size: 12px; font-weight: bold;
+      color: #2b6cb0; background: #ebf8ff; padding: 3px 8px; border-radius: 6px;
+    }
+    .price { font-size: 18px; font-weight: bold; color: #2f855a; white-space: nowrap; }
+    .bill-row {
+      display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 10px;
+      padding-top: 8px; border-top: 1px solid #edf2f7;
+    }
+    .qty-input {
+      width: 60px; padding: 6px; font-size: 15px; text-align: center;
+      border: 1px solid #cbd5e0; border-radius: 6px;
+    }
+    .add-btn {
+      background: #2b6cb0; color: white; border: none; padding: 7px 14px;
+      border-radius: 6px; font-size: 14px; font-weight: bold; cursor: pointer;
+    }
+    .add-btn:active { background: #1e4e8c; }
+
+    /* Quick Bill Drawer */
+    #billBox {
+      background: #1a202c; color: white; position: fixed; bottom: 0; left: 0; right: 0;
+      padding: 10px 14px; box-shadow: 0 -2px 8px rgba(0,0,0,0.2); z-index: 20;
+    }
+    .bill-header { display: flex; justify-content: space-between; align-items: center; }
+    .bill-total { font-size: 18px; font-weight: bold; color: #68d391; }
+    .bill-actions button {
+      background: #4a5568; color: white; border: none; padding: 6px 10px;
+      border-radius: 6px; font-size: 13px; margin-left: 6px; cursor: pointer;
+    }
+    .bill-actions .clear-btn { background: #c53030; }
+    #billItems {
+      max-height: 180px; overflow-y: auto; margin-top: 8px;
+      border-top: 1px solid #4a5568; padding-top: 6px; display: none;
+    }
+    .bill-item {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 14px; padding: 4px 0;
+    }
+    .rm-btn {
+      background: none; border: none; color: #fc8181; font-size: 15px;
+      font-weight: bold; margin-left: 8px; cursor: pointer;
+    }
   </style>
 </head>
 <body>
 
-  <h2>Medicine SP Checker</h2>
-  <input type="text" id="search" placeholder="Type 3+ letters (e.g. Dolo, Pan)..." oninput="filterMeds()" autofocus>
+  <h2>Medicine SP, Rack & Quick Bill</h2>
+  <input type="text" id="search" placeholder="Search medicine name..." oninput="filterMeds()" autofocus>
   <div id="status">Loading medicines...</div>
   <div id="results"></div>
 
+  <div id="billBox">
+    <div class="bill-header">
+      <div>
+        <div style="font-size:12px; color:#a0aec0;" id="billCount">0 items in bill</div>
+        <div class="bill-total" id="billTotal">Total: ₹0.00</div>
+      </div>
+      <div class="bill-actions">
+        <button onclick="toggleBill()" id="toggleBtn">View</button>
+        <button class="clear-btn" onclick="clearBill()">Clear</button>
+      </div>
+    </div>
+    <div id="billItems"></div>
+  </div>
+
   <script>
-    const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vS-CxretVXwsI9HGnQhkqfDeCA1CjN81JstSFgYVYHavlQ6UhoHKaW_jzH-rZJcS6XRH0tDAKJwfBD2/pub?output=csv";
+    const SHEET_CSV_URL = "PASTE_YOUR_GOOGLE_SHEET_CSV_LINK_HERE";
     let medicines = [];
+    let bill = [];
 
     function escapeHTML(str) {
       return String(str).replace(/[&<>"']/g, ch => ({
@@ -59,6 +116,11 @@
       return cols;
     }
 
+    function parsePrice(val) {
+      const num = parseFloat(String(val || "").replace(/[^0-9.]/g, ""));
+      return isNaN(num) ? 0 : num;
+    }
+
     async function loadMedicines() {
       try {
         const sep = SHEET_CSV_URL.includes("?") ? "&" : "?";
@@ -69,16 +131,20 @@
         medicines = rows
           .map(parseCSVRow)
           .filter(c => c[0])
-          .map(c => ({
+          .map((c, idx) => ({
+            id: idx,
             name: c[0],
             pack: c[1] || "",
-            sp: c[2] ? (c[2].startsWith("₹") ? c[2] : "₹" + c[2]) : "-"
+            spRaw: c[2] ? (c[2].startsWith("₹") ? c[2] : "₹" + c[2]) : "-",
+            spNum: parsePrice(c[2]),
+            rack: c[3] || "",
+            shelf: c[4] || ""
           }));
 
         document.getElementById("status").textContent = `Ready! ${medicines.length} medicines loaded.`;
         displayMeds(medicines.slice(0, 30));
       } catch (e) {
-        document.getElementById("status").textContent = "Error loading sheet. Check that the CSV link is published and public.";
+        document.getElementById("status").textContent = "Error loading sheet. Check CSV link.";
       }
     }
 
@@ -88,21 +154,84 @@
         container.innerHTML = `<div id="status">No matching tablet found.</div>`;
         return;
       }
-      container.innerHTML = list.slice(0, 50).map(m => `
-        <div class="card">
-          <div>
-            <div class="name">${escapeHTML(m.name)}</div>
-            <div class="sub">${escapeHTML(m.pack)}</div>
+      container.innerHTML = list.slice(0, 50).map(m => {
+        const locParts = [];
+        if (m.rack) locParts.push(`Rack: ${escapeHTML(m.rack)}`);
+        if (m.shelf) locParts.push(`Shelf: ${escapeHTML(m.shelf)}`);
+        const locHTML = locParts.length ? `<div class="loc">${locParts.join(" | ")}</div>` : "";
+
+        return `
+          <div class="card">
+            <div class="top-row">
+              <div>
+                <div class="name">${escapeHTML(m.name)}</div>
+                <div class="sub">${escapeHTML(m.pack)}</div>
+                ${locHTML}
+              </div>
+              <div class="price">${escapeHTML(m.spRaw)}</div>
+            </div>
+            <div class="bill-row">
+              <span style="font-size:13px; color:#4a5568;">Qty:</span>
+              <input type="number" class="qty-input" id="qty-${m.id}" value="1" min="1">
+              <button class="add-btn" onclick="addToBill(${m.id})">+ Add</button>
+            </div>
           </div>
-          <div class="price">${escapeHTML(m.sp)}</div>
-        </div>
-      `).join("");
+        `;
+      }).join("");
     }
 
     function filterMeds() {
       const q = document.getElementById("search").value.toLowerCase().trim();
       if (!q) return displayMeds(medicines.slice(0, 30));
       displayMeds(medicines.filter(m => m.name.toLowerCase().includes(q)));
+    }
+
+    function addToBill(id) {
+      const med = medicines.find(m => m.id === id);
+      if (!med) return;
+      const qtyEl = document.getElementById(`qty-${id}`);
+      const qty = Math.max(1, parseInt(qtyEl.value, 10) || 1);
+
+      const existing = bill.find(item => item.id === id);
+      if (existing) existing.qty += qty;
+      else bill.push({ id: med.id, name: med.name, price: med.spNum, qty });
+
+      qtyEl.value = 1;
+      renderBill();
+    }
+
+    function removeFromBill(id) {
+      bill = bill.filter(item => item.id !== id);
+      renderBill();
+    }
+
+    function clearBill() {
+      bill = [];
+      renderBill();
+    }
+
+    function toggleBill() {
+      const el = document.getElementById("billItems");
+      const btn = document.getElementById("toggleBtn");
+      const showing = el.style.display === "block";
+      el.style.display = showing ? "none" : "block";
+      btn.textContent = showing ? "View" : "Hide";
+    }
+
+    function renderBill() {
+      const total = bill.reduce((sum, i) => sum + i.price * i.qty, 0);
+      const count = bill.reduce((sum, i) => sum + i.qty, 0);
+      document.getElementById("billCount").textContent = `${count} item${count === 1 ? "" : "s"} in bill`;
+      document.getElementById("billTotal").textContent = `Total: ₹${total.toFixed(2)}`;
+
+      document.getElementById("billItems").innerHTML = bill.length
+        ? bill.map(i => `
+            <div class="bill-item">
+              <span>${escapeHTML(i.name)} × ${i.qty}</span>
+              <span>₹${(i.price * i.qty).toFixed(2)} <button class="rm-btn" onclick="removeFromBill(${i.id})">✕</button></span>
+            </div>
+          `).join("")
+        : `<div style="font-size:13px; color:#a0aec0;">No items added yet.</div>`;
     }
 
     loadMedicines();
