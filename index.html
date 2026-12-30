@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Shop Medicine SP & Billing</title>
   <style>
-    body { font-family: Arial, sans-serif; padding: 12px; background: #f4f6f8; margin: 0; padding-bottom: 110px; }
+    body { font-family: Arial, sans-serif; padding: 12px; background: #f4f6f8; margin: 0; padding-bottom: 115px; }
     h2 { text-align: center; color: #1a202c; margin: 6px 0 10px; font-size: 19px; }
     input[type="text"] {
       width: 100%; padding: 13px; font-size: 17px; border: 2px solid #2b6cb0;
@@ -24,15 +24,18 @@
       display: inline-block; margin-top: 5px; font-size: 12px; font-weight: bold;
       color: #2b6cb0; background: #ebf8ff; padding: 3px 8px; border-radius: 6px;
     }
-    .price { font-size: 18px; font-weight: bold; color: #2f855a; white-space: nowrap; }
+    .price-box { text-align: right; white-space: nowrap; }
+    .price { font-size: 18px; font-weight: bold; color: #2f855a; }
+    .unit-price { font-size: 12px; color: #4a5568; margin-top: 2px; }
     .bill-row {
-      display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 10px;
-      padding-top: 8px; border-top: 1px solid #edf2f7;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px;
+      margin-top: 10px; padding-top: 8px; border-top: 1px solid #edf2f7;
     }
-    .qty-input {
-      width: 60px; padding: 6px; font-size: 15px; text-align: center;
-      border: 1px solid #cbd5e0; border-radius: 6px;
+    .unit-select, .qty-input {
+      padding: 6px 8px; font-size: 14px; border: 1px solid #cbd5e0;
+      border-radius: 6px; background: white;
     }
+    .qty-input { width: 64px; text-align: center; }
     .add-btn {
       background: #2b6cb0; color: white; border: none; padding: 7px 14px;
       border-radius: 6px; font-size: 14px; font-weight: bold; cursor: pointer;
@@ -57,11 +60,11 @@
     }
     .bill-item {
       display: flex; justify-content: space-between; align-items: center;
-      font-size: 14px; padding: 4px 0;
+      font-size: 14px; padding: 4px 0; gap: 8px;
     }
     .rm-btn {
       background: none; border: none; color: #fc8181; font-size: 15px;
-      font-weight: bold; margin-left: 8px; cursor: pointer;
+      font-weight: bold; margin-left: 6px; cursor: pointer;
     }
   </style>
 </head>
@@ -75,7 +78,7 @@
   <div id="billBox">
     <div class="bill-header">
       <div>
-        <div style="font-size:12px; color:#a0aec0;" id="billCount">0 items in bill</div>
+        <div style="font-size:12px; color:#a0aec0;" id="billCount">0 lines in bill</div>
         <div class="bill-total" id="billTotal">Total: ₹0.00</div>
       </div>
       <div class="bill-actions">
@@ -116,9 +119,9 @@
       return cols;
     }
 
-    function parsePrice(val) {
+    function parseNumber(val, fallback = 0) {
       const num = parseFloat(String(val || "").replace(/[^0-9.]/g, ""));
-      return isNaN(num) ? 0 : num;
+      return isNaN(num) ? fallback : num;
     }
 
     async function loadMedicines() {
@@ -136,15 +139,22 @@
         medicines = rows
           .map(parseCSVRow)
           .filter(c => c[0])
-          .map((c, idx) => ({
-            id: idx,
-            name: c[0],
-            pack: c[1] || "",
-            spRaw: c[2] ? (c[2].startsWith("₹") ? c[2] : "₹" + c[2]) : "-",
-            spNum: parsePrice(c[2]),
-            rack: c[3] || "",
-            shelf: c[4] || ""
-          }));
+          .map((c, idx) => {
+            const packSize = Math.max(1, parseNumber(c[1], 1));
+            const sheetSp = parseNumber(c[2], 0);
+            const perTabletSp = sheetSp / packSize;
+            return {
+              id: idx,
+              name: c[0],
+              packRaw: c[1] || "1",
+              packSize,
+              sheetSp,
+              perTabletSp,
+              spRaw: c[2] ? (c[2].startsWith("₹") ? c[2] : "₹" + c[2]) : "-",
+              rack: c[3] || "",
+              shelf: c[4] || ""
+            };
+          });
 
         document.getElementById("status").textContent = `Ready! ${medicines.length} medicines loaded.`;
         displayMeds(medicines.slice(0, 30));
@@ -164,19 +174,28 @@
         if (m.rack) locParts.push(`Rack: ${escapeHTML(m.rack)}`);
         if (m.shelf) locParts.push(`Shelf: ${escapeHTML(m.shelf)}`);
         const locHTML = locParts.length ? `<div class="loc">${locParts.join(" | ")}</div>` : "";
+        const unitNote = m.packSize > 1
+          ? `<div class="unit-price">₹${m.perTabletSp.toFixed(2)} / tablet</div>`
+          : `<div class="unit-price">Per unit</div>`;
 
         return `
           <div class="card">
             <div class="top-row">
               <div>
                 <div class="name">${escapeHTML(m.name)}</div>
-                <div class="sub">${escapeHTML(m.pack)}</div>
+                <div class="sub">Pack: ${escapeHTML(m.packRaw)}</div>
                 ${locHTML}
               </div>
-              <div class="price">${escapeHTML(m.spRaw)}</div>
+              <div class="price-box">
+                <div class="price">${escapeHTML(m.spRaw)} / sheet</div>
+                ${unitNote}
+              </div>
             </div>
             <div class="bill-row">
-              <span style="font-size:13px; color:#4a5568;">Qty:</span>
+              <select class="unit-select" id="unit-${m.id}">
+                <option value="tab" selected>Tabs (each)</option>
+                <option value="sheet">Sheet (${m.packSize})</option>
+              </select>
               <input type="number" class="qty-input" id="qty-${m.id}" value="1" min="1">
               <button class="add-btn" onclick="addToBill(${m.id})">+ Add</button>
             </div>
@@ -195,18 +214,24 @@
       const med = medicines.find(m => m.id === id);
       if (!med) return;
       const qtyEl = document.getElementById(`qty-${id}`);
+      const unitEl = document.getElementById(`unit-${id}`);
       const qty = Math.max(1, parseInt(qtyEl.value, 10) || 1);
+      const unit = unitEl ? unitEl.value : "tab";
 
-      const existing = bill.find(item => item.id === id);
+      const unitPrice = unit === "sheet" ? med.sheetSp : med.perTabletSp;
+      const lineKey = `${id}-${unit}`;
+      const label = unit === "sheet" ? `${med.name} (Sheet)` : `${med.name} (Tab)`;
+
+      const existing = bill.find(item => item.key === lineKey);
       if (existing) existing.qty += qty;
-      else bill.push({ id: med.id, name: med.name, price: med.spNum, qty });
+      else bill.push({ key: lineKey, name: label, price: unitPrice, qty });
 
       qtyEl.value = 1;
       renderBill();
     }
 
-    function removeFromBill(id) {
-      bill = bill.filter(item => item.id !== id);
+    function removeFromBill(key) {
+      bill = bill.filter(item => item.key !== key);
       renderBill();
     }
 
@@ -225,15 +250,14 @@
 
     function renderBill() {
       const total = bill.reduce((sum, i) => sum + i.price * i.qty, 0);
-      const count = bill.reduce((sum, i) => sum + i.qty, 0);
-      document.getElementById("billCount").textContent = `${count} item${count === 1 ? "" : "s"} in bill`;
+      document.getElementById("billCount").textContent = `${bill.length} line${bill.length === 1 ? "" : "s"} in bill`;
       document.getElementById("billTotal").textContent = `Total: ₹${total.toFixed(2)}`;
 
       document.getElementById("billItems").innerHTML = bill.length
         ? bill.map(i => `
             <div class="bill-item">
               <span>${escapeHTML(i.name)} × ${i.qty}</span>
-              <span>₹${(i.price * i.qty).toFixed(2)} <button class="rm-btn" onclick="removeFromBill(${i.id})">✕</button></span>
+              <span>₹${(i.price * i.qty).toFixed(2)} <button class="rm-btn" onclick="removeFromBill('${escapeHTML(i.key)}')">✕</button></span>
             </div>
           `).join("")
         : `<div style="font-size:13px; color:#a0aec0;">No items added yet.</div>`;
